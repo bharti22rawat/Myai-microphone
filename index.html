@@ -12,6 +12,7 @@ button { padding:14px 20px; margin:8px; border:0; border-radius:12px; font-size:
 #recordBtn { background:#65d6c5; }
 #listenBtn { background:#b4e6dc; }
 #stopBtn { background:#e5a1a1; }
+#pw { width:80%; padding:12px; border-radius:10px; border:1px solid #65d6c5; background:#182438; color:white; font-size:16px; margin-bottom:8px; }
 #status { color:#c5d4e5; margin:18px; }
 #answer { margin-top:20px; padding:15px; background:#182438; border-radius:12px; line-height:1.6; white-space:pre-wrap; }
 </style>
@@ -21,20 +22,29 @@ button { padding:14px 20px; margin:8px; border:0; border-radius:12px; font-size:
 <h1>MyAI 🎤</h1>
 <div class="card">
   <h3>Voice Assistant</h3>
+  <input type="password" id="pw" placeholder="🔒 Password यहाँ लिखो">
+  <br>
   <button id="recordBtn" onclick="recordAudio()">🎤 Speak</button>
   <button id="listenBtn" onclick="listenAnswer()">🔊 Listen</button>
   <button id="stopBtn" onclick="stopAll()">⏹ Stop</button>
-  <p id="status">Speak दबाकर बोलना शुरू करो।</p>
+  <p id="status">पहले Password लिखो, फिर Speak दबाओ।</p>
   <div id="answer">तुम्हारा जवाब यहाँ दिखाई देगा।</div>
 </div>
 
 <script>
 const URL_EXEC = "https://script.google.com/macros/s/AKfycbwrkYvPmerucQWdYbgxUMRokWMn60u_-iMIM2XYRm1xh3QpMsHm19rFy0sm1OyMhLlU/exec";
 let recorder, chunks = [], answerText = "", history = [];
+const pwBox = document.getElementById("pw");
+
+try { pwBox.value = localStorage.getItem("myai_pw") || ""; } catch (e) {}
+pwBox.addEventListener("input", function () {
+  try { localStorage.setItem("myai_pw", pwBox.value); } catch (e) {}
+});
 
 function setStatus(t) { document.getElementById("status").innerText = t; }
 
 async function recordAudio() {
+  if (!pwBox.value) { setStatus("पहले ऊपर Password लिखो।"); return; }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const type = MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" : "audio/webm";
@@ -62,6 +72,7 @@ function sendAudio(blob, type) {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify({
+          password: pwBox.value,
           audio: reader.result.split(",")[1],
           mime: type,
           history: history
@@ -100,5 +111,3 @@ function listenAnswer() {
 
 </body>
 </html>
-
-
