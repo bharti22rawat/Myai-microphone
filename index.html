@@ -300,19 +300,19 @@ async function makeDeck() {
   if (!topic) { setStatus("Presentation का topic ऊपर लिखो, फिर 🎞 दबाओ।"); return; }
   if (!ready()) return;
   lock(true);
-  setStatus("Presentation बन रही है...");
+  setStatus("Presentation बन रही है... थोड़ा समय लगेगा।");
   addMsg("🎞 Presentation: " + topic, "user");
   input.value = "";
   const loading = addMsg("Slides बन रही हैं...", "ai");
   try {
     const data = await callServer({ mode: "presentation", message: topic });
     loading.remove();
-    if (!data.slides || !data.slides.length) throw new Error("Slides नहीं बनीं।");
-    const slides = data.slides;
-    const m = addMsg("✅ Presentation तैयार है (" + slides.length + " slides)\n▶ फिर से खोलने के लिए यहाँ दबाओ", "ai");
-    m.style.cursor = "pointer";
-    m.onclick = function () { openDeck(slides); };
-    openDeck(slides);
+    const r = data.result;
+    let link = "";
+    if (typeof r === "string") link = r;
+    else if (r && (r.url || r.link)) link = r.url || r.link;
+    const m = addMsg(link ? "✅ Presentation तैयार है!\n👉 खोलने के लिए यहाँ दबाओ\n" + link : "✅ Presentation: " + JSON.stringify(r), "ai");
+    if (link) { m.style.cursor = "pointer"; m.onclick = function () { window.open(link, "_blank"); }; }
     setStatus("Presentation तैयार है! 🎉");
   } catch (err) {
     loading.remove();
