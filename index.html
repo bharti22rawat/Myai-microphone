@@ -273,12 +273,59 @@ async function toggleMic() {
 }
 
 /* ---- Speak / Stop / Clear ---- */
-function listenAnswer() {
+let audioCtx = null, currentSource = null;
+
+function cleanForSpeech(t) {
+  return String(t)
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/[*_#`>~|]/g, "")
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function stopVoice() {
+  try { if (currentSource) currentSource.stop(); } catch (e) {}
+  currentSource = null;
+}
+
+function playPCM(b64) {
+  const bin = atob(b64);
+  const len = bin.length >> 1;
+  const f = new Float32Array(len);
+  for (let i = 0; i < len; i++) {
+    let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
+    if (v & 0x8000) v -= 0x10000;
+    f[i] = v / 32768;
+  }
+  const buf = audioCtx.createBuffer(1, len, 24000);
+  buf.copyToChannel(f, 0);
+  const src = audioCtx.createBufferSource();
+  src.buffer = buf;
+  src.connect(audioCtx.destination);
+  currentSource = src;
+  src.start();
+}
+
+async function listenAnswer() {
   if (!lastAnswer) { setStatus("अभी सुनाने के लिए कोई जवाब नहीं है।"); return; }
   window.speechSynthesis.cancel();
-  const s = new SpeechSynthesisUtterance(lastAnswer);
-  s.lang = "hi-IN";
-  window.speechSynthesis.speak(s);
+  stopVoice();
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  audioCtx.resume();
+  setStatus("आवाज़ बन रही है...");
+  const text = cleanForSpeech(lastAnswer);
+  try {
+    const data = await callServer({ mode: "speak", message: text });
+    playPCM(data.audio);
+    setStatus("बोल रही हूँ...");
+  } catch (err) {
+    setStatus("इंसानी आवाज़ नहीं बनी: " + err.message);
+    const s = new SpeechSynthesisUtterance(text);
+    s.lang = "hi-IN";
+    window.speechSynthesis.speak(s);
+  }
 }
 
 function stopAll() {
