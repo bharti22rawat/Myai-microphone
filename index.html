@@ -328,7 +328,8 @@ async function listenAnswer() {
   }
 }
 
-function stopAll() {
+function  stopAll() { 
+  stopVoice();
   window.speechSynthesis.cancel();
   if (recording && recorder) recorder.stop();
 }
