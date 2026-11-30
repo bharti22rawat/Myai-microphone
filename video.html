@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DreamAI Video</title>
+<style>
+* { box-sizing:border-box; }
+body { margin:0; padding:16px 12px 40px; background:linear-gradient(160deg,#0f172a,#1e1b4b); color:white; font-family:Arial,sans-serif; min-height:100vh; }
+main { max-width:520px; margin:0 auto; }
+h1 { text-align:center; color:#c4b5fd; margin:6px 0 14px; }
+input, textarea, select { width:100%; padding:12px; border-radius:12px; border:1px solid #64748b; background:#1e293b; color:white; font-size:16px; margin-bottom:10px; }
+textarea { min-height:90px; resize:vertical; }
+.row { display:flex; gap:8px; }
+.row select { flex:1; }
+button { width:100%; padding:14px; border:none; border-radius:12px; font-size:16px; font-weight:bold; color:white; margin:6px 0; cursor:pointer; }
+button:disabled { opacity:.5; }
+#goBtn { background:linear-gradient(135deg,#7c3aed,#ec4899); }
+#recBtn { background:linear-gradient(135deg,#f97316,#ef4444); display:none; }
+#saveBtn { background:#0d9488; }
+#bar { height:10px; background:#1e293b; border-radius:6px; overflow:hidden; margin:12px 0 6px; }
+#fill { height:100%; width:0%; background:linear-gradient(90deg,#22d3ee,#a78bfa); transition:width .4s; }
+#status { text-align:center; color:#c4b5fd; min-height:24px; margin:6px 0; line-height:1.5; }
+#scenes { margin:8px 0; }
+.sc { font-size:14px; background:#0b1220; border:1px solid #334155; border-radius:10px; padding:8px 10px; margin:6px 0; line-height:1.5; }
+#cv { display:none; width:62%; margin:10px auto; border-radius:14px; background:#000; }
+#result { display:none; text-align:center; }
+#vid { width:70%; border-radius:14px; background:#000; }
+.note { color:#aab3c5; font-size:13px; text-align:center; margin-top:18px; line-height:1.6; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🎬 DreamAI Video</h1>
+  <input type="password" id="pw" placeholder="🔒 Password">
+  <textarea id="topic" placeholder="Video ka topic ya prompt likho... (jaise: Hanuman ji ki kahani)"></textarea>
+  <div class="row">
+    <select id="mins">
+      <option value="1">1 मिनट</option>
+      <option value="2" selected>2 मिनट</option>
+      <option value="3">3 मिनट</option>
+    </select>
+    <select id="style">
+      <option value="Cinematic, realistic, dramatic lighting, highly detailed">Cinematic</option>
+      <option value="Colorful cartoon illustration, vibrant, friendly">Cartoon</option>
+      <option value="Beautiful digital painting, warm colors, Indian art style">Painting</option>
+    </select>
+  </div>
+  <button id="goBtn" onclick="startPlan()">✨ Video taiyaar karo</button>
+  <div id="bar"><div id="fill"></div></div>
+  <p id="status">Topic likho aur button dabao.</p>
+  <div id="scenes"></div>
+  <button id="recBtn" onclick="recordVideo()">🎥 Video record karo</button>
+  <canvas id="cv" width="720" height="1280"></canvas>
+  <div id="result">
+    <video id="vid" controls playsinline></video>
+    <button id="saveBtn" onclick="saveVideo()">💾 Save / Share</button>
+  </div>
+  <div class="note">Video banne mein kuch minute lagte hain. Pura time Safari kholke rakho aur screen on rakho.</div>
+</main>
+
+<script>
+const URL_EXEC = "https://script.google.com/macros/s/AKfycbwrkYvPmerucQWdYbgxUMRokWMn60u_-iMIM2XYRm1xh3QpMsHm19rFy0sm1OyMhLlU/exec";
+const $ = id => document.getElementById(id);
+const W = 720, H = 1280;
+const FONT = "-apple-system, 'Noto Sans Devanagari', 'Kohinoor Devanagari', sans-serif";
+const pw = $("pw");
+let plan = null, scenes = [], audioCtx = null, videoBlob = null, videoExt = "mp4", wake = null;
+
+try { pw.value = localStorage.getItem("myai_pw") || ""; } catch (e) {}
+pw.addEventListener("input", function () {
+  try { localStorage.setItem("myai_pw", pw.value); } catch (e) {}
+});
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function setStatus(t) { $("status").textContent = t; }
+function setBar(p) { $("fill").style.width = Math.round(p * 100) + "%"; }
+
+async function call(body, tries) {
+  tries = tries || 1;
+  body.password = pw.value;
+  let lastErr;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const res = await fetch(URL_EXEC, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error || "error");
+      return data;
+    } catch (e) {
+      lastErr = e;
+      if (String(e.message).includes("Galat")) throw e;
+      if (i < tries - 1) await sleep(7000);
+    }
+  }
+  throw lastErr;
+}
+
+function pcmToBuffer(b64) {
+  const bin = atob(b64);
+  const len = bin.length >> 1;
+  const f = new Float32Array(len);
+  for (let i = 0; i < len; i++) {
+    let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
+    if (v & 0x8000) v -= 0x10000;
+    f[i] = v / 32768;
+  }
+  const buf = audioCtx.createBuffer(1, len, 24000);
+  buf.copyToChannel(f, 0);
+  return buf;
+}
+
+async function loadImg(b64, mime) {
+  const img = new Image();
+  img.src = "data:" + (mime || "image/png") + ";base64," + b64;
+  await img.decode();
+  return img;
+}
+
+async function startPlan() {
+  if (!pw.value) { setStatus("Pehle password likho."); return; }
+  const topic = $("topic").value.trim();
+  if (!topic) { setStatus("Pehle video ka topic likho."); return; }
+  $("goBtn").disabled = true;
+  $("recBtn").style.display = "none";
+  $("result").style.display = "none";
+  scenes = [];
+  $("scenes").innerHTML = "";
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    setBar(0.02);
+    setStatus("Script likh raha hoon...");
+    const d = await call({ mode: "videoplan", message: topic, minutes: Number($("mins").value) }, 2);
+    plan = d.plan;
+    const list = (plan && plan.scenes) || [];
+    if (!list.length) throw new Error("Script nahi bani. Dobara try karo.");
+    const style = $("style").value;
+    for (let i = 0; i < list.length; i++) {
+      const sc = {
+        narration: String(list[i].narration || "").trim(),
+        prompt: String(list[i].image || "") + ". " + style,
+        img: null, buf: null, dur: 0
+      };
+      scenes.push(sc);
+      const row = document.createElement("div");
+      row.className = "sc";
+      row.textContent = (i + 1) + ". " + sc.narration;
+      $("scenes").appendChild(row);
+      const tag = "Scene " + (i + 1) + "/" + list.length + ": ";
+      setStatus(tag + "tasveer ban rahi hai...");
+      try {
+        const im = await call({ mode: "image", message: sc.prompt }, 2);
+        sc.img = await loadImg(im.image.data, im.image.mime);
+      } catch (e) { sc.img = null; }
+      setStatus(tag + "awaaz ban rahi hai...");
+      try {
+        const sp = await call({ mode: "speak", message: sc.narration }, 3);
+        sc.buf = pcmToBuffer(sp.audio);
+        sc.dur = sc.buf.duration;
+      } catch (e) {
+        sc.buf = null;
+        sc.dur = Math.max(4, sc.narration.split(/\s+/).length * 0.45);
+      }
+      row.textContent = (sc.img ? "🖼 " : "🎨 ") + (sc.buf ? "🔊 " : "🔇 ") + (i + 1) + ". " + sc.narration;
+      setBar(0.05 + 0.95 * (i + 1) / list.length);
+    }
+    const total = Math.round(scenes.reduce(function (a, s) { return a + s.dur + 0.5; }, 0));
+    const noImg = scenes.filter(function (s) { return !s.img; }).length;
+    const noVoice = scenes.filter(function (s) { return !s.buf; }).length;
+    let msg = "Sab taiyaar! Video lagbhag " + total + " second ki hogi.";
+    if (noImg) msg += " (" + noImg + " scene mein tasveer nahi bani, rangeen background lagega.)";
+    if (noVoice) msg += " (" + noVoice + " scene mein awaaz nahi bani.)";
+    setStatus(msg + " Ab neeche record button dabao, itna hi time lagega.");
+    $("recBtn").textContent = "🎥 Video record karo (" + total + " second)";
+    $("recBtn").style.display = "block";
+  } catch (err) {
+    setStatus("Error: " + err.message);
+  }
+  $("goBtn").disabled = false;
+}
+
+function wrapLines(ctx, text, maxW) {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines = [];
+  let cur = "";
+  words.forEach(function (w) {
+    const t = cur ? cur + " " + w : w;
+    if (ctx.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else { cur = t; }
+  });
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+function drawText(ctx, text, y, size, fill) {
+  ctx.font = "bold " + size + "px " + FONT;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  const lines = wrapLines(ctx, text, W - 110);
+  const lh = size * 1.3;
+  lines.forEach(function (ln, i) {
+    const yy = y + i * lh;
+    ctx.lineWidth = size * 0.22;
+    ctx.strokeStyle = "rgba(0,0,0,0.85)";
+    ctx.strokeText(ln, W / 2, yy);
+    ctx.fillStyle = fill;
+    ctx.fillText(ln, W / 2, yy);
+  });
+}
+
+function drawScene(ctx, sc, p, first, D) {
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, W, H);
+  if (sc.img) {
+    const iw = sc.img.naturalWidth, ih = sc.img.naturalHeight;
+    const s = Math.max(W / iw, H / ih) * (1 + 0.10 * p);
+    const dw = iw * s, dh = ih * s;
+    ctx.drawImage(sc.img, (W - dw) / 2 + (p - 0.5) * W * 0.04, (H - dh) / 2, dw, dh);
+  } else {
+    const g = ctx.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, "#4c1d95");
+    g.addColorStop(1, "#be185d");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
+  const sh = ctx.createLinearGradient(0, H * 0.55, 0, H);
+  sh.addColorStop(0, "rgba(0,0,0,0)");
+  sh.addColorStop(1, "rgba(0,0,0,0.75)");
+  ctx.fillStyle = sh;
+  ctx.fillRect(0, H * 0.55, W, H * 0.45);
+
+  const words = sc.narration.split(/\s+/).filter(Boolean);
+  const per = 6;
+  const n = Math.max(1, Math.ceil(words.length / per));
+  const t = p * D;
+  const pa = Math.min(1, t / Math.max(0.5, D - 0.5));
+  const idx = Math.min(n - 1, Math.floor(pa * n));
+  drawText(ctx, words.slice(idx * per, (idx + 1) * per).join(" "), H * 0.80, 54, "#ffffff");
+
+  if (first && plan && plan.title && t < 3) {
+    drawText(ctx, String(plan.title), 230, 62, "#fde68a");
+  }
+  if (t < 0.35) {
+    ctx.fillStyle = "rgba(0,0,0," + (1 - t / 0.35) + ")";
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+async function recordVideo() {
+  $("recBtn").disabled = true;
+  $("goBtn").disabled = true;
+  $("result").style.display = "none";
+  const cv = $("cv");
+  try {
+    await audioCtx.resume();
+    try { wake = await navigator.wakeLock.request("screen"); } catch (e) {}
+    const ctx = cv.getContext("2d");
+    cv.style.display = "block";
+    const dest = audioCtx.createMediaStreamDestination();
+    const vstream = cv.captureStream(30);
+    const stream = new MediaStream(vstream.getVideoTracks().concat(dest.stream.getAudioTracks()));
+    const types = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4",
+      "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
+    const mime = types.find(function (t) { return window.MediaRecorder && MediaRecorder.isTypeSupported(t); }) || "";
+    const rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 3000000 } : {});
+    const chunks = [];
+    rec.ondataavailable = function (e) { if (e.data.size) chunks.push(e.data); };
+    const done = new Promise(function (r) { rec.onstop = r; });
+    drawScene(ctx, scenes[0], 0, true, scenes[0].dur + 0.5);
+    rec.start(1000);
+    for (let i = 0; i < scenes.length; i++) {
+      const sc = scenes[i];
+      const D = sc.dur + 0.5;
+      setStatus("Record ho raha hai: scene " + (i + 1) + "/" + scenes.length + " (screen on rakho, app mat badlo)");
+      setBar((i + 1) / scenes.length);
+      if (sc.buf) {
+        const src = audioCtx.createBufferSource();
+        src.buffer = sc.buf;
+        src.connect(dest);
+        src.connect(audioCtx.destination);
+        src.start(audioCtx.currentTime + 0.05);
+      }
+      const t0 = performance.now();
+      await new Promise(function (res) {
+        function frame() {
+          const p = Math.min(1, (performance.now() - t0) / 1000 / D);
+          drawScene(ctx, sc, p, i === 0, D);
+          if (p >= 1) res(); else requestAnimationFrame(frame);
+        }
+        frame();
+      });
+    }
+    await sleep(400);
+    rec.stop();
+    await done;
+    videoBlob = new Blob(chunks, { type: rec.mimeType || mime || "video/mp4" });
+    videoExt = videoBlob.type.indexOf("mp4") >= 0 ? "mp4" : "webm";
+    $("vid").src = URL.createObjectURL(videoBlob);
+    $("result").style.display = "block";
+    setStatus("Video taiyaar! 🎉 Neeche Save / Share dabao.");
+  } catch (err) {
+    setStatus("Record error: " + err.message);
+  }
+  cv.style.display = "none";
+  try { if (wake) wake.release(); } catch (e) {}
+  $("recBtn").disabled = false;
+  $("goBtn").disabled = false;
+}
+
+async function saveVideo() {
+  if (!videoBlob) return;
+  const file = new File([videoBlob], "dreamai-video." + videoExt, { type: videoBlob.type });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: "DreamAI Video" });
+      return;
+    }
+  } catch (e) { if (e.name === "AbortError") return; }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(videoBlob);
+  a.download = file.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+</script>
+</body>
+</html>
