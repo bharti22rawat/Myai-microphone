@@ -4,6 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>DreamAI</title>
+  <link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1e1b4b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="DreamAI">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 * { box-sizing:border-box; }
 body { margin:0; padding:14px 12px 30px; background:linear-gradient(160deg,#0f172a,#1e1b4b); color:white; font-family:Arial,sans-serif; min-height:100vh; }
@@ -402,7 +408,7 @@ function showSlide(i) {
   els.forEach(function (el, k) { el.classList.toggle("active", k === deckIndex); });
   $("counter").textContent = (deckIndex + 1) + " / " + els.length;
 }
-
+if ("serviceWorker" in navigator) { navigator.serviceWorker.register("sw.js"); }
 function closeDeck() { $("overlay").style.display = "none"; }
 
 let sx = 0;
