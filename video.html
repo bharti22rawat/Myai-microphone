@@ -9,15 +9,23 @@
 body { margin:0; padding:16px 12px 40px; background:linear-gradient(160deg,#0f172a,#1e1b4b); color:white; font-family:Arial,sans-serif; min-height:100vh; }
 main { max-width:520px; margin:0 auto; }
 h1 { text-align:center; color:#c4b5fd; margin:6px 0 14px; }
+label.t { display:block; font-size:13px; color:#aab3c5; margin:4px 2px; }
 input, textarea, select { width:100%; padding:12px; border-radius:12px; border:1px solid #64748b; background:#1e293b; color:white; font-size:16px; margin-bottom:10px; }
 textarea { min-height:90px; resize:vertical; }
 .row { display:flex; gap:8px; }
-.row select { flex:1; }
+.row > div { flex:1; }
 button { width:100%; padding:14px; border:none; border-radius:12px; font-size:16px; font-weight:bold; color:white; margin:6px 0; cursor:pointer; }
 button:disabled { opacity:.5; }
 #goBtn { background:linear-gradient(135deg,#7c3aed,#ec4899); }
 #recBtn { background:linear-gradient(135deg,#f97316,#ef4444); display:none; }
+#shareBtn { background:linear-gradient(135deg,#0ea5e9,#8b5cf6); }
 #saveBtn { background:#0d9488; }
+#pickBtn { background:#26364d; border:1px solid #55d6e8; }
+#clrBtn { background:#475569; padding:8px; font-size:13px; }
+#photoBox { background:#0b1220; border:1px solid #334155; border-radius:12px; padding:10px; margin-bottom:10px; }
+#thumbs { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+#thumbs img { width:56px; height:56px; object-fit:cover; border-radius:8px; border:1px solid #475569; }
+#photoCount { font-size:13px; color:#c4b5fd; margin-top:6px; }
 #bar { height:10px; background:#1e293b; border-radius:6px; overflow:hidden; margin:12px 0 6px; }
 #fill { height:100%; width:0%; background:linear-gradient(90deg,#22d3ee,#a78bfa); transition:width .4s; }
 #status { text-align:center; color:#c4b5fd; min-height:24px; margin:6px 0; line-height:1.5; }
@@ -31,21 +39,52 @@ button:disabled { opacity:.5; }
 </head>
 <body>
 <main>
-  <h1>🎬 DreamAI Video v2</h1>
+  <h1>🎬 DreamAI Video v3</h1>
   <input type="password" id="pw" placeholder="🔒 Password">
-  <textarea id="topic" placeholder="Video ka topic ya prompt likho... (jaise: Hanuman ji ki kahani)"></textarea>
+  <textarea id="topic" placeholder="Video ka topic ya kahani likho... (jaise: Ek ladki ki mehnat ki kahani)"></textarea>
+
   <div class="row">
-    <select id="mins">
-      <option value="1">1 मिनट</option>
-      <option value="2" selected>2 मिनट</option>
-      <option value="3">3 मिनट</option>
-    </select>
+    <div>
+      <label class="t">Kitni lambi</label>
+      <select id="mins">
+        <option value="1">1 मिनट</option>
+        <option value="2" selected>2 मिनट</option>
+        <option value="3">3 मिनट</option>
+      </select>
+    </div>
+    <div>
+      <label class="t">Bol ka style</label>
+      <select id="lyric">
+        <option value="story">Kahani (bolkar)</option>
+        <option value="lyric">Geet jaise bol (lyrics)</option>
+      </select>
+    </div>
+  </div>
+
+  <label class="t">Tasveer kahan se aaye</label>
+  <select id="imgsrc">
+    <option value="upload">📷 Meri apni photos</option>
+    <option value="ai">🤖 AI tasveer banaye (paid plan chahiye)</option>
+    <option value="none">🎨 Sirf rangeen background</option>
+  </select>
+
+  <div id="photoBox">
+    <button id="pickBtn" onclick="document.getElementById('photos').click()">📷 Photos chuno (ek saath kai)</button>
+    <input type="file" id="photos" accept="image/*" multiple style="display:none;">
+    <div id="thumbs"></div>
+    <div id="photoCount">Abhi koi photo nahi chuni.</div>
+    <button id="clrBtn" onclick="clearPhotos()">🗑 Photos hatao</button>
+  </div>
+
+  <div id="aiBox" style="display:none;">
+    <label class="t">AI tasveer ka style</label>
     <select id="style">
       <option value="Cinematic, realistic, dramatic lighting, highly detailed">Cinematic</option>
       <option value="Colorful cartoon illustration, vibrant, friendly">Cartoon</option>
       <option value="Beautiful digital painting, warm colors, Indian art style">Painting</option>
     </select>
   </div>
+
   <button id="goBtn" onclick="startPlan()">✨ Video taiyaar karo</button>
   <div id="bar"><div id="fill"></div></div>
   <p id="status">⏳ Page load ho raha hai...</p>
@@ -54,7 +93,8 @@ button:disabled { opacity:.5; }
   <canvas id="cv" width="720" height="1280"></canvas>
   <div id="result">
     <video id="vid" controls playsinline></video>
-    <button id="saveBtn" onclick="saveVideo()">💾 Save / Share</button>
+    <button id="shareBtn" onclick="shareVideo()">📤 Share karo (Instagram, WhatsApp...)</button>
+    <button id="saveBtn" onclick="saveVideo()">💾 Phone mein save karo</button>
   </div>
   <div class="note">Video banne mein kuch minute lagte hain. Pura time Safari kholke rakho aur screen on rakho.</div>
 </main>
@@ -75,8 +115,13 @@ const URL_EXEC = "https://script.google.com/macros/s/AKfycbwrkYvPmerucQWdYbgxUMR
 const $ = id => document.getElementById(id);
 const W = 720, H = 1280;
 const FONT = "-apple-system, 'Noto Sans Devanagari', 'Kohinoor Devanagari', sans-serif";
+const PALETTES = [
+  ["#4c1d95", "#be185d"], ["#0f766e", "#1d4ed8"], ["#b45309", "#be123c"],
+  ["#1e3a8a", "#7c3aed"], ["#065f46", "#ca8a04"], ["#7f1d1d", "#4338ca"]
+];
 const pw = $("pw");
 let plan = null, scenes = [], audioCtx = null, videoBlob = null, videoExt = "mp4", wake = null;
+let photoItems = [];
 
 try { pw.value = localStorage.getItem("myai_pw") || ""; } catch (e) {}
 pw.addEventListener("input", function () {
@@ -87,8 +132,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 function setStatus(t) { $("status").textContent = t; }
 function setBar(p) { $("fill").style.width = Math.round(p * 100) + "%"; }
 
-async function call(body, tries) {
+async function call(body, tries, delay) {
   tries = tries || 1;
+  delay = delay || 7000;
   body.password = pw.value;
   let lastErr;
   for (let i = 0; i < tries; i++) {
@@ -104,7 +150,7 @@ async function call(body, tries) {
     } catch (e) {
       lastErr = e;
       if (String(e.message).includes("Galat")) throw e;
-      if (i < tries - 1) await sleep(7000);
+      if (i < tries - 1) await sleep(delay);
     }
   }
   throw lastErr;
@@ -131,10 +177,78 @@ async function loadImg(b64, mime) {
   return img;
 }
 
+function dims(img) { return [img.naturalWidth || img.width, img.naturalHeight || img.height]; }
+
+function scaleTo(img, max) {
+  const d = dims(img);
+  const s = Math.min(1, max / Math.max(d[0], d[1]));
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(d[0] * s));
+  c.height = Math.max(1, Math.round(d[1] * s));
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return c;
+}
+
+function prepBg(img) {
+  const c = document.createElement("canvas");
+  c.width = 54; c.height = 96;
+  const x = c.getContext("2d");
+  const d = dims(img);
+  const s = Math.max(54 / d[0], 96 / d[1]);
+  x.drawImage(img, (54 - d[0] * s) / 2, (96 - d[1] * s) / 2, d[0] * s, d[1] * s);
+  return c;
+}
+
+async function loadPhoto(file) {
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  const full = scaleTo(img, 1280);
+  const small = scaleTo(img, 384);
+  const thumb = small.toDataURL("image/jpeg", 0.7);
+  URL.revokeObjectURL(url);
+  return { full: full, thumb: thumb.split(",")[1], preview: thumb };
+}
+
+function showPhotoBox() {
+  const v = $("imgsrc").value;
+  $("photoBox").style.display = v === "upload" ? "block" : "none";
+  $("aiBox").style.display = v === "ai" ? "block" : "none";
+}
+$("imgsrc").addEventListener("change", showPhotoBox);
+
+$("photos").addEventListener("change", async function (e) {
+  const files = Array.from(e.target.files || []);
+  e.target.value = "";
+  for (let i = 0; i < files.length; i++) {
+    if (photoItems.length >= 12) { setStatus("Zyada se zyada 12 photos."); break; }
+    try {
+      setStatus("Photo taiyaar ho rahi hai " + (i + 1) + "/" + files.length + "...");
+      const it = await loadPhoto(files[i]);
+      photoItems.push(it);
+      const im = document.createElement("img");
+      im.src = it.preview;
+      $("thumbs").appendChild(im);
+    } catch (err) {}
+  }
+  $("photoCount").textContent = photoItems.length + " photo chuni gayi.";
+  setStatus("✅ Photos taiyaar. Ab topic likho aur Video taiyaar karo dabao.");
+});
+
+function clearPhotos() {
+  photoItems = [];
+  $("thumbs").innerHTML = "";
+  $("photoCount").textContent = "Abhi koi photo nahi chuni.";
+}
+
 async function startPlan() {
   if (!pw.value) { setStatus("Pehle password likho."); return; }
   const topic = $("topic").value.trim();
-  if (!topic) { setStatus("Pehle video ka topic likho."); return; }
+  if (!topic) { setStatus("Pehle video ka topic ya kahani likho."); return; }
+  const src = $("imgsrc").value;
+  if (src === "upload" && !photoItems.length) { setStatus("Pehle apni photos chuno."); return; }
+  window.imgErr = ""; window.voiceErr = ""; window.noAI = false;
   $("goBtn").disabled = true;
   $("recBtn").style.display = "none";
   $("result").style.display = "none";
@@ -143,37 +257,64 @@ async function startPlan() {
   try {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     setBar(0.02);
-    setStatus("Script likh raha hoon...");
-    const d = await call({ mode: "videoplan", message: topic, minutes: Number($("mins").value) }, 2);
+    setStatus(src === "upload" ? "Photos dekhkar kahani likh raha hoon..." : "Script likh raha hoon...");
+    const d = await call({
+      mode: "videoplan2",
+      message: topic,
+      minutes: Number($("mins").value),
+      lyric: $("lyric").value === "lyric",
+      photos: src === "upload" ? photoItems.map(function (p) { return p.thumb; }) : []
+    }, 2);
     plan = d.plan;
     const list = (plan && plan.scenes) || [];
     if (!list.length) throw new Error("Script nahi bani. Dobara try karo.");
     const style = $("style").value;
     for (let i = 0; i < list.length; i++) {
       const sc = {
+        idx: i,
         narration: String(list[i].narration || "").trim(),
-        prompt: String(list[i].image || "") + ". " + style,
-        img: null, buf: null, dur: 0
+        img: null, bg: null, buf: null, dur: 0, chunks: []
       };
+      const words = sc.narration.split(/\s+/).filter(Boolean);
+      for (let k = 0; k < words.length; k += 5) sc.chunks.push(words.slice(k, k + 5).join(" "));
+      if (!sc.chunks.length) sc.chunks = [" "];
       scenes.push(sc);
       const row = document.createElement("div");
       row.className = "sc";
       row.textContent = (i + 1) + ". " + sc.narration;
       $("scenes").appendChild(row);
       const tag = "Scene " + (i + 1) + "/" + list.length + ": ";
-      setStatus(tag + "tasveer ban rahi hai...");
-      try {
-        const im = await call({ mode: "image", message: sc.prompt }, 2);
-        sc.img = await loadImg(im.image.data, im.image.mime);
-      } catch (e) { sc.img = null; if (!window.imgErr) window.imgErr = e.message; }
+
+      if (src === "upload") {
+        let k = Number(list[i].photo);
+        if (!isFinite(k) || k < 0 || k >= photoItems.length) k = i % photoItems.length;
+        sc.img = photoItems[k].full;
+        sc.bg = prepBg(sc.img);
+      } else if (src === "ai" && !window.noAI) {
+        setStatus(tag + "tasveer ban rahi hai...");
+        try {
+          const im = await call({ mode: "image", message: String(list[i].image || "") + ". " + style }, 1);
+          sc.img = await loadImg(im.image.data, im.image.mime);
+          sc.bg = prepBg(sc.img);
+        } catch (e) {
+          sc.img = null;
+          if (!window.imgErr) window.imgErr = e.message;
+          if (/quota|billing|limit: 0|RESOURCE_EXHAUSTED|429/i.test(String(e.message))) {
+            window.noAI = true;
+            setStatus("AI tasveer ki quota/billing ki dikkat. Baaki scenes rangeen background se banenge.");
+          }
+        }
+      }
+
       setStatus(tag + "awaaz ban rahi hai...");
       try {
-        const sp = await call({ mode: "speak", message: sc.narration }, 3);
+        const sp = await call({ mode: "speak", message: sc.narration }, 4, 10000);
         sc.buf = pcmToBuffer(sp.audio);
         sc.dur = sc.buf.duration;
       } catch (e) {
         sc.buf = null;
-        sc.dur = Math.max(4, sc.narration.split(/\s+/).length * 0.45);
+        if (!window.voiceErr) window.voiceErr = e.message;
+        sc.dur = Math.max(4, words.length * 0.45);
       }
       row.textContent = (sc.img ? "🖼 " : "🎨 ") + (sc.buf ? "🔊 " : "🔇 ") + (i + 1) + ". " + sc.narration;
       setBar(0.05 + 0.95 * (i + 1) / list.length);
@@ -182,8 +323,8 @@ async function startPlan() {
     const noImg = scenes.filter(function (s) { return !s.img; }).length;
     const noVoice = scenes.filter(function (s) { return !s.buf; }).length;
     let msg = "Sab taiyaar! Video lagbhag " + total + " second ki hogi.";
-    if (noImg) msg += " (" + noImg + " scene mein tasveer nahi bani. Wajah: " + (window.imgErr || "pata nahi") + ")";
-    if (noVoice) msg += " (" + noVoice + " scene mein awaaz nahi bani.)";
+    if (src !== "none" && noImg) msg += " (" + noImg + " scene mein tasveer nahi, rangeen background lagega. Wajah: " + (window.imgErr || "pata nahi").slice(0, 160) + ")";
+    if (noVoice) msg += " (" + noVoice + " scene mein awaaz nahi bani. Wajah: " + (window.voiceErr || "pata nahi").slice(0, 160) + ")";
     setStatus(msg + " Ab neeche record button dabao, itna hi time lagega.");
     $("recBtn").textContent = "🎥 Video record karo (" + total + " second)";
     $("recBtn").style.display = "block";
@@ -191,6 +332,36 @@ async function startPlan() {
     setStatus("Error: " + err.message);
   }
   $("goBtn").disabled = false;
+}
+
+function fitFont(ctx, text, maxW, size) {
+  let s = size;
+  ctx.font = "bold " + s + "px " + FONT;
+  while (ctx.measureText(text).width > maxW && s > 26) {
+    s -= 2;
+    ctx.font = "bold " + s + "px " + FONT;
+  }
+  return s;
+}
+
+function lyricLine(ctx, text, y, size, fill, alpha) {
+  const s = fitFont(ctx, text, W - 100, size);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  ctx.globalAlpha = alpha;
+  ctx.lineWidth = s * 0.2;
+  ctx.strokeStyle = "rgba(0,0,0,0.85)";
+  ctx.strokeText(text, W / 2, y);
+  ctx.fillStyle = fill;
+  ctx.fillText(text, W / 2, y);
+  ctx.globalAlpha = 1;
+}
+
+function drawLyrics(ctx, chunks, idx) {
+  if (idx > 0) lyricLine(ctx, chunks[idx - 1], H * 0.735, 40, "#ffffff", 0.45);
+  lyricLine(ctx, chunks[idx], H * 0.80, 58, "#fde68a", 1);
+  if (idx < chunks.length - 1) lyricLine(ctx, chunks[idx + 1], H * 0.865, 40, "#ffffff", 0.45);
 }
 
 function wrapLines(ctx, text, maxW) {
@@ -205,55 +376,80 @@ function wrapLines(ctx, text, maxW) {
   return lines;
 }
 
-function drawText(ctx, text, y, size, fill) {
-  ctx.font = "bold " + size + "px " + FONT;
+function drawTitle(ctx, text) {
+  ctx.font = "bold 62px " + FONT;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.lineJoin = "round";
   const lines = wrapLines(ctx, text, W - 110);
-  const lh = size * 1.3;
   lines.forEach(function (ln, i) {
-    const yy = y + i * lh;
-    ctx.lineWidth = size * 0.22;
+    const yy = 230 + i * 80;
+    ctx.lineWidth = 14;
     ctx.strokeStyle = "rgba(0,0,0,0.85)";
     ctx.strokeText(ln, W / 2, yy);
-    ctx.fillStyle = fill;
+    ctx.fillStyle = "#fde68a";
     ctx.fillText(ln, W / 2, yy);
   });
 }
 
+function drawBackdrop(ctx, sc, t) {
+  const pal = PALETTES[sc.idx % PALETTES.length];
+  const g = ctx.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, pal[0]);
+  g.addColorStop(1, pal[1]);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  for (let k = 0; k < 4; k++) {
+    const x = W * (0.2 + 0.6 * ((Math.sin(t * 0.5 + k * 1.7) + 1) / 2));
+    const y = H * (0.2 + 0.5 * ((Math.cos(t * 0.4 + k * 2.3) + 1) / 2));
+    const r = 220 + k * 40;
+    const rg = ctx.createRadialGradient(x, y, 0, x, y, r);
+    rg.addColorStop(0, "rgba(255,255,255,0.16)");
+    rg.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
 function drawScene(ctx, sc, p, first, D) {
+  const t = p * D;
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, W, H);
   if (sc.img) {
-    const iw = sc.img.naturalWidth, ih = sc.img.naturalHeight;
-    const s = Math.max(W / iw, H / ih) * (1 + 0.10 * p);
-    const dw = iw * s, dh = ih * s;
-    ctx.drawImage(sc.img, (W - dw) / 2 + (p - 0.5) * W * 0.04, (H - dh) / 2, dw, dh);
+    const d = dims(sc.img);
+    const iw = d[0], ih = d[1];
+    const aspect = iw / ih;
+    if (aspect <= 0.75) {
+      const s = Math.max(W / iw, H / ih) * (1 + 0.10 * p);
+      const dw = iw * s, dh = ih * s;
+      ctx.drawImage(sc.img, (W - dw) / 2 + (p - 0.5) * W * 0.04, (H - dh) / 2, dw, dh);
+    } else {
+      if (sc.bg) ctx.drawImage(sc.bg, 0, 0, W, H);
+      ctx.fillStyle = "rgba(0,0,0,0.45)";
+      ctx.fillRect(0, 0, W, H);
+      const s = Math.min((W - 50) / iw, (H * 0.58) / ih) * (1 + 0.08 * p);
+      const dw = iw * s, dh = ih * s;
+      ctx.shadowColor = "rgba(0,0,0,0.6)";
+      ctx.shadowBlur = 30;
+      ctx.drawImage(sc.img, (W - dw) / 2, H * 0.36 - dh / 2, dw, dh);
+      ctx.shadowBlur = 0;
+      ctx.shadowColor = "rgba(0,0,0,0)";
+    }
   } else {
-    const g = ctx.createLinearGradient(0, 0, W, H);
-    g.addColorStop(0, "#4c1d95");
-    g.addColorStop(1, "#be185d");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
+    drawBackdrop(ctx, sc, t);
   }
   const sh = ctx.createLinearGradient(0, H * 0.55, 0, H);
   sh.addColorStop(0, "rgba(0,0,0,0)");
-  sh.addColorStop(1, "rgba(0,0,0,0.75)");
+  sh.addColorStop(1, "rgba(0,0,0,0.78)");
   ctx.fillStyle = sh;
   ctx.fillRect(0, H * 0.55, W, H * 0.45);
 
-  const words = sc.narration.split(/\s+/).filter(Boolean);
-  const per = 6;
-  const n = Math.max(1, Math.ceil(words.length / per));
-  const t = p * D;
+  const n = sc.chunks.length;
   const pa = Math.min(1, t / Math.max(0.5, D - 0.5));
   const idx = Math.min(n - 1, Math.floor(pa * n));
-  drawText(ctx, words.slice(idx * per, (idx + 1) * per).join(" "), H * 0.80, 54, "#ffffff");
+  drawLyrics(ctx, sc.chunks, idx);
 
-  if (first && plan && plan.title && t < 3) {
-    drawText(ctx, String(plan.title), 230, 62, "#fde68a");
-  }
+  if (first && plan && plan.title && t < 3) drawTitle(ctx, String(plan.title));
   if (t < 0.35) {
     ctx.fillStyle = "rgba(0,0,0," + (1 - t / 0.35) + ")";
     ctx.fillRect(0, 0, W, H);
@@ -311,7 +507,7 @@ async function recordVideo() {
     videoExt = videoBlob.type.indexOf("mp4") >= 0 ? "mp4" : "webm";
     $("vid").src = URL.createObjectURL(videoBlob);
     $("result").style.display = "block";
-    setStatus("Video taiyaar! 🎉 Neeche Save / Share dabao.");
+    setStatus("Video taiyaar! 🎉 Neeche Share ya Save dabao.");
   } catch (err) {
     setStatus("Record error: " + err.message);
   }
@@ -321,23 +517,34 @@ async function recordVideo() {
   $("goBtn").disabled = false;
 }
 
-async function saveVideo() {
+function makeFile() {
+  return new File([videoBlob], "dreamai-video." + videoExt, { type: videoBlob.type });
+}
+
+async function shareVideo() {
   if (!videoBlob) return;
-  const file = new File([videoBlob], "dreamai-video." + videoExt, { type: videoBlob.type });
+  const file = makeFile();
   try {
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], title: "DreamAI Video" });
+      await navigator.share({ files: [file], title: (plan && plan.title) ? String(plan.title) : "DreamAI Video" });
       return;
     }
   } catch (e) { if (e.name === "AbortError") return; }
+  setStatus("Share nahi ho paya. Neeche 'Phone mein save karo' dabao.");
+}
+
+function saveVideo() {
+  if (!videoBlob) return;
   const a = document.createElement("a");
   a.href = URL.createObjectURL(videoBlob);
-  a.download = file.name;
+  a.download = "dreamai-video." + videoExt;
   document.body.appendChild(a);
   a.click();
   a.remove();
 }
-setStatus("✅ Page taiyaar. Topic likho aur button dabao.");
+
+showPhotoBox();
+setStatus("✅ Page taiyaar. Topic likho, photos chuno aur button dabao.");
 </script>
 </body>
 </html>
