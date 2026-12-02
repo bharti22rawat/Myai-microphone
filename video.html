@@ -31,7 +31,7 @@ button:disabled { opacity:.5; }
 </head>
 <body>
 <main>
-  <h1>🎬 DreamAI Video</h1>
+  <h1>🎬 DreamAI Video v2</h1>
   <input type="password" id="pw" placeholder="🔒 Password">
   <textarea id="topic" placeholder="Video ka topic ya prompt likho... (jaise: Hanuman ji ki kahani)"></textarea>
   <div class="row">
@@ -48,7 +48,7 @@ button:disabled { opacity:.5; }
   </div>
   <button id="goBtn" onclick="startPlan()">✨ Video taiyaar karo</button>
   <div id="bar"><div id="fill"></div></div>
-  <p id="status">Topic likho aur button dabao.</p>
+  <p id="status">⏳ Page load ho raha hai...</p>
   <div id="scenes"></div>
   <button id="recBtn" onclick="recordVideo()">🎥 Video record karo</button>
   <canvas id="cv" width="720" height="1280"></canvas>
@@ -58,6 +58,17 @@ button:disabled { opacity:.5; }
   </div>
   <div class="note">Video banne mein kuch minute lagte hain. Pura time Safari kholke rakho aur screen on rakho.</div>
 </main>
+
+<script>
+window.addEventListener("error", function (e) {
+  var s = document.getElementById("status");
+  if (s) s.textContent = "Page error: " + e.message + " (line " + e.lineno + ")";
+});
+window.addEventListener("unhandledrejection", function (e) {
+  var s = document.getElementById("status");
+  if (s) s.textContent = "Error: " + (e.reason && e.reason.message ? e.reason.message : e.reason);
+});
+</script>
 
 <script>
 const URL_EXEC = "https://script.google.com/macros/s/AKfycbwrkYvPmerucQWdYbgxUMRokWMn60u_-iMIM2XYRm1xh3QpMsHm19rFy0sm1OyMhLlU/exec";
@@ -154,7 +165,7 @@ async function startPlan() {
       try {
         const im = await call({ mode: "image", message: sc.prompt }, 2);
         sc.img = await loadImg(im.image.data, im.image.mime);
-      } catch (e) { sc.img = null; }if (!window.imgErr) window.imgErr = e.message; }
+      } catch (e) { sc.img = null; if (!window.imgErr) window.imgErr = e.message; }
       setStatus(tag + "awaaz ban rahi hai...");
       try {
         const sp = await call({ mode: "speak", message: sc.narration }, 3);
@@ -171,7 +182,7 @@ async function startPlan() {
     const noImg = scenes.filter(function (s) { return !s.img; }).length;
     const noVoice = scenes.filter(function (s) { return !s.buf; }).length;
     let msg = "Sab taiyaar! Video lagbhag " + total + " second ki hogi.";
-    if (noImg) msg += " (" + noImg + " scene mein tasveer nahi bani.Wajah: " + (window.imgErr || "pata nahi") + ")";
+    if (noImg) msg += " (" + noImg + " scene mein tasveer nahi bani. Wajah: " + (window.imgErr || "pata nahi") + ")";
     if (noVoice) msg += " (" + noVoice + " scene mein awaaz nahi bani.)";
     setStatus(msg + " Ab neeche record button dabao, itna hi time lagega.");
     $("recBtn").textContent = "🎥 Video record karo (" + total + " second)";
@@ -326,6 +337,7 @@ async function saveVideo() {
   a.click();
   a.remove();
 }
+setStatus("✅ Page taiyaar. Topic likho aur button dabao.");
 </script>
 </body>
 </html>
